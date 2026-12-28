@@ -199,7 +199,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--chinh);margin:8px 0}
   <div class="ten">CHẤM NHANH<small>Quét phiếu tô CV 1239 &amp; TNMaker · tự chấm · tự lưu điểm</small></div>
   <div class="bai-dang" id="baiDang"></div>
 </header>
-<div class="nhap"><span>✅ BẢN NHÁP — thầy/cô duyệt trước khi dùng · ảnh phiếu chỉ xử lý trên máy này · bản 28/12/2026 · quét nhanh hơn · lưu ảnh phiếu</span></div>
+<div class="nhap"><span>✅ BẢN NHÁP — thầy/cô duyệt trước khi dùng · ảnh phiếu chỉ xử lý trên máy này · bản 28/12/2026 (lần 2) · quét liên tục tự lưu hết</span></div>
 
 <main>
 <div class="the" id="chuaChay" style="border:2px solid var(--ngo)">
@@ -310,7 +310,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--chinh);margin:8px 0}
       <h2>📷 Quét phiếu <span class="chip" id="cheDoQuet">Phiếu học sinh</span></h2>
       <div id="vungCam" class="an">
         <div class="khungcam" id="khungCam"><video id="vid" playsinline muted></video><canvas id="phuCam"></canvas><div class="loi" id="loiCam">Đưa phiếu vào khung, thấy đủ 4 ô vuông đen ở góc…</div></div>
-        <div class="hang" style="margin-top:10px"><button class="nut" id="nutDocKhung">📸 Đọc khung này</button><button class="nut phu" id="nutTatCam">⏹️ Tắt camera</button><label class="hang goiy"><input type="checkbox" id="tuLuu"> Tự lưu khi đọc rõ (không có ô cần xem lại)</label><label class="hang goiy"><input type="checkbox" id="luuNgo"> Phiếu có ô cam cũng lưu luôn, quét tiếp — xem lại sau ở 📊 Kết quả</label></div>
+        <div class="hang" style="margin-top:10px"><button class="nut" id="nutDocKhung">📸 Đọc khung này</button><button class="nut phu" id="nutTatCam">⏹️ Tắt camera</button><label class="hang goiy"><input type="checkbox" id="tuLuu"> Tự lưu mọi phiếu kèm ảnh, quét tiếp ngay — chỗ chưa rõ được đánh dấu 🟠, xem lại một lượt ở 📊 Kết quả (bỏ chọn: thầy cô xem và bấm Lưu từng phiếu)</label></div>
       </div>
       <div id="vungNut">
         <button class="nut to" id="nutCam">🎥 Bật camera quét liên tục</button>
@@ -873,6 +873,7 @@ function nap() {
   if (S.am === undefined) S.am = true;
   if (S.tuLuu === undefined) S.tuLuu = true;
   if (S.luuAnh === undefined) S.luuAnh = true;
+  if (!S.tuHet) { S.tuHet = true; S.tuLuu = true; delete S.luuNgo; } // 28/12/2026: quét liên tục mặc định tự lưu mọi phiếu
 }
 var daNhacThu = false;
 function luu() { if (THU) { if (!daNhacThu) { daNhacThu = true; bao("🧪 Đang xem DỮ LIỆU THỬ — thay đổi không được lưu. Bấm «Thoát dữ liệu thử» ở đầu trang", "do"); } return; } try { localStorage.setItem(KHOA, JSON.stringify(S)); } catch (e) { bao("Không lưu được vào trình duyệt (bộ nhớ đầy?) — hãy Sao lưu ngay", "do"); } }
@@ -1210,7 +1211,7 @@ function veQuet() {
   var b = bai(); if (!b) { moMan("bai"); bao("Tạo bài kiểm tra trước đã ạ"); return; }
   $("cheDoQuet").textContent = cheDo === "dapan" ? "🔑 Phiếu ĐÁP ÁN" : "Phiếu học sinh";
   $("cheDoQuet").className = "chip" + (cheDo === "dapan" ? " ngo" : "");
-  $("tuLuu").checked = S.tuLuu; $("luuAnh").checked = S.luuAnh; $("luuNgo").checked = !!S.luuNgo;
+  $("tuLuu").checked = S.tuLuu; $("luuAnh").checked = S.luuAnh;
   var coCam = !TRONG_KHUNG && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && window.isSecureContext !== false;
   $("nutCam").classList.toggle("an", !coCam);
   $("ghiChuCam").textContent = coCam ? "" : (TRONG_KHUNG ? "Bản mở qua link: " : "Mở app từ tệp: ") + "thầy cô bấm «Chụp một phiếu» — điện thoại mở camera, chụp xong máy tự đọc, tự lưu.";
@@ -1476,9 +1477,57 @@ function xuLyKetQua(r, cv, tuDong) {
   var cu = b.kq[r.sbd], trung = cheDo === "hs" && cu && khoaBai(cu) !== khoaBai(r); // SBD đã có bài KHÁC → không tự ghi đè
   hienDoc();
   if (!luong && window.innerWidth < 760) setTimeout(function () { $("ketQuaDoc").scrollIntoView({ behavior: "smooth" }); }, 50);
-  if (cheDo === "hs" && tuDong && S.tuLuu && !trung && r.sbd && !/\?/.test(r.sbd) && (!r.ngo.length || (S.luuNgo && r.ngo.indexOf("sbd") < 0 && r.ngo.indexOf("made") < 0))) { luuDangDoc(true); return true; }
+  if (cheDo === "hs" && tuDong && S.tuLuu && !trung && r.sbd && !/\?/.test(r.sbd) && !r.ngo.length) { luuDangDoc(true); return true; }
   if (trung && tuDong) { am("sai"); bao("SBD " + r.sbd + " đã có một bài làm khác — xem lại SBD, bấm Lưu nếu muốn thay bài cũ", "do"); }
   return false;
+}
+/* ---- quét liên tục: lưu NGAY mọi phiếu kèm ảnh, không dừng chờ thầy cô ----
+   SBD chưa rõ hoặc trùng với bài khác → lưu dưới tên tạm có dấu «?» (VD «07?»), đánh dấu xem lại; không bao giờ đè bài của em khác */
+function soSanhTo(a, b) { // xung: ô cả hai lần đều đọc rõ mà khác nhau · lech: mọi chỗ khác nhau
+  var c = bai().cfg, ds = [], xung = 0, na = a.ngo || [], nb = b.ngo || [];
+  var so1 = function (x, y, ma) {
+    x = x || ""; y = y || ""; if (x === y) return;
+    ds.push(ma); if (x && y && !/\?/.test(x + y) && na.indexOf(ma) < 0 && nb.indexOf(ma) < 0) xung++;
+  };
+  var i, j;
+  for (i = 0; i < c.n1; i++) so1(a.p1[i], b.p1[i], "p1-" + i);
+  for (i = 0; i < c.n2; i++) for (j = 0; j < 4; j++) so1((a.p2[i] || [])[j], (b.p2[i] || [])[j], "p2-" + i + "-" + j);
+  for (i = 0; i < c.n3; i++) so1(a.p3[i], b.p3[i], "p3-" + i);
+  return { xung: xung, lech: ds.length, ds: ds };
+}
+function hopMa(a, b) { // hai lần đọc SBD/mã đề có thể là một không («0?3» hợp với «073»)
+  if (!a || !b || a === b) return true;
+  if (!/\?/.test(a + b)) return false;
+  return a.length !== b.length || a.split("").every(function (x, i) { return x === "?" || b[i] === "?" || x === b[i]; });
+}
+function doXau(r, b) { // số chỗ chưa chắc + bỏ trống: càng ít thì lần đọc càng tốt
+  var c = b.cfg, n = r.ngo.length, i, j;
+  for (i = 0; i < c.n1; i++) if (!r.p1[i]) n++;
+  for (i = 0; i < c.n2; i++) for (j = 0; j < 4; j++) if (!(r.p2[i] || [])[j]) n++;
+  for (i = 0; i < c.n3; i++) if (!r.p3[i]) n++;
+  return n;
+}
+function gocSbd(s) { return String(s).replace(/\?(\(\d+\))?$/, ""); }
+/* thay: SBD đang lưu của CHÍNH tờ này (lần đọc sau rõ hơn → thay lần đọc trước). Trả về {sbd, moi} */
+function luuTuCam(r, cv, thay) {
+  var b = bai(), giong = function (k) { // bài đã lưu dưới tên k có phải chính tờ này không
+    var x = soSanhTo(b.kq[k], r); return x.xung === 0 && x.lech <= 3 && hopMa(b.kq[k].made, r.made);
+  };
+  var ten = r.sbd, roSbd = !!ten && !/\?/.test(ten) && r.ngo.indexOf("sbd") < 0;
+  if (!roSbd || (b.kq[ten] && ten !== thay && !giong(ten))) {
+    var g = /\?/.test(ten) ? ten : ten + "?", n = 1; ten = g;
+    while (b.kq[ten] && ten !== thay && !giong(ten)) ten = g + "(" + (++n) + ")";
+    if (r.ngo.indexOf("sbd") < 0) r.ngo.push("sbd");
+  }
+  var cu = b.kq[ten];
+  if (cu && ten !== thay && doXau(r, b) >= doXau(cu, b) && (cu.anh || !S.luuAnh)) { // quét lại tờ đã có → giữ bài cũ (có thể thầy cô đã sửa)
+    am("dung"); bao("SBD " + ten + " đã lưu từ trước — giữ nguyên bài cũ"); return { sbd: ten, moi: false };
+  }
+  r.tl = cu ? cu.tl : thay && b.kq[thay] ? b.kq[thay].tl : null;
+  r.sbd = ten; r.luc = Date.now();
+  dangDoc = { r: r, cv: cv, anhP: layAnhPhang(r), sbdCu: thay || null, cam: true };
+  hienDoc(); luuDangDoc(true); dangDoc.cam = false;
+  return { sbd: ten, moi: true };
 }
 function hienDoc() {
   var b = bai(), r = dangDoc.r;
@@ -1512,7 +1561,8 @@ function hienDoc() {
     $("tienDo").innerHTML = "<b>" + (phien.xemLai ? "🟠 Xem lại phiếu" : "📚 Chấm hàng loạt · phiếu") + " " + cho.so + "/" + phien.tong + "</b>" + (cho.ten ? " · " + esc(cho.ten) : "") +
       ' · đã lưu ' + phien.luu + (phien.bo ? " · bỏ qua " + phien.bo : "") + '<div class="thanh"><i style="width:' + Math.round((cho.so - 1) / phien.tong * 100) + '%"></i></div>';
   }
-  if (cho && (!r.sbd || /\?/.test(r.sbd))) chip.push('<span class="chip sai">SBD chưa rõ — thầy cô gõ SBD rồi bấm Lưu</span>');
+  if (cheDo === "hs" && /\?/.test(r.sbd) && b.kq[gocSbd(r.sbd)]) chip.push('<span class="chip sai">SBD ' + esc(gocSbd(r.sbd)) + " đã có một bài khác — có em tô nhầm SBD, thầy cô xem phiếu, gõ lại SBD rồi bấm Lưu</span>");
+  else if (cheDo === "hs" && (!r.sbd || /\?/.test(r.sbd))) chip.push('<span class="chip sai">SBD chưa rõ — thầy cô gõ SBD rồi bấm Lưu</span>');
   if (cho && phien.xemLai) chip.push('<span class="chip ngo">Phiếu đã lưu — ' + (r.anh ? "thầy cô đối chiếu ảnh phiếu bên dưới" : "không có ảnh, thầy cô đối chiếu phiếu giấy") + '. Sửa ô sai, hoặc bấm chip vàng ở trên để bỏ dấu, rồi bấm Lưu</span>');
   else if (b.kq[r.sbd] && cheDo === "hs") chip.push('<span class="chip ngo">SBD ' + esc(r.sbd) + " đã có — lưu sẽ thay bài cũ</span>");
   $("dChip").innerHTML = chip.join("");
@@ -1642,7 +1692,7 @@ function veSua() {
     e.onchange = function () { r.p3[+e.dataset.s3] = e.value.trim().replace(/\./g, ","); if (r.p3Tho) r.p3Tho[+e.dataset.s3] = r.p3[+e.dataset.s3]; boNgo("p3-" + e.dataset.s3); hienDoc(); };
   });
 }
-function luuDangDoc(tuDong, loat) {
+function luuDangDoc(tuDong, loat, daHoi) {
   var b = bai(), r = dangDoc.r;
   if (!loat) { // lấy SBD, mã đề thầy cô có thể đã gõ sửa (chấm hàng loạt thì ô nhập không hiện → giữ số máy đọc)
     if ($("dSbd").value.trim() !== r.sbd) r.sbdTho = null;
@@ -1655,26 +1705,31 @@ function luuDangDoc(tuDong, loat) {
     luu(); am("dung"); phaoGiay(); bao("🔑 Đã lưu đáp án mã đề " + r.made, "xanh");
     cheDo = "hs"; dongDoc(); moMan("dapan"); return;
   }
-  ["sbd", "made"].forEach(function (x) { var t = r.ngo.indexOf(x); if (t >= 0 && r[x] && !/\?/.test(r[x])) r.ngo.splice(t, 1); });
+  if (!dangDoc.cam) ["sbd", "made"].forEach(function (x) { var t = r.ngo.indexOf(x); if (t >= 0 && r[x] && !/\?/.test(r[x])) r.ngo.splice(t, 1); });
   // Dấu vàng "cần xem lại" được GIỮ cả sau khi lưu, theo yêu cầu của cô Thuý Vân 19/11/2026.
   // Dấu chỉ mất khi: thầy cô sửa chính ô đó (boNgo), hoặc bấm vào chip vàng "đã xem xong".
-  if (!r.sbd || /\?/.test(r.sbd)) { bao("Số báo danh chưa rõ — thầy cô gõ lại SBD rồi bấm Lưu", "do"); $("dSbd").focus(); am("sai"); return; }
+  if (!dangDoc.cam && (!r.sbd || /\?/.test(r.sbd))) { bao("Số báo danh chưa rõ — thầy cô gõ lại SBD rồi bấm Lưu", "do"); $("dSbd").focus(); am("sai"); return; }
   var luuR = { sbd: r.sbd, made: r.made, mau: r.mau, sbdTho: r.sbdTho || null, madeTho: r.madeTho || null, p3Tho: r.p3Tho || null, p1: r.p1, p2: r.p2, p3: r.p3, ngo: r.ngo.slice(), tl: r.tl, luc: Date.now() };
+  var sbdCu = dangDoc.sbdCu || (dangDoc.cho && dangDoc.cho.sbdCu), dd = dangDoc, anhBo = null;
+  if (!tuDong && !loat && !daHoi && sbdCu && sbdCu !== r.sbd && b.kq[r.sbd]) { // đổi sang SBD đang có bài → hỏi, không lặng lẽ đè
+    hoi("SBD " + r.sbd + " đã có một bài khác. Lưu sẽ THAY bài đó bằng phiếu này (điểm tự luận giữ nguyên). Tiếp tục?", function () { if (dangDoc === dd) luuDangDoc(false, false, true); }); return;
+  }
+  if (daHoi && b.kq[r.sbd] && r.tl == null) luuR.tl = r.tl = b.kq[r.sbd].tl;
   if (dangDoc.cho) phien.luu++;
-  var sbdCu = dangDoc.sbdCu || (dangDoc.cho && dangDoc.cho.sbdCu);
-  if (sbdCu && sbdCu !== r.sbd && b.kq[sbdCu]) delete b.kq[sbdCu]; // thầy cô sửa SBD của phiếu đã lưu → chuyển sang SBD mới
+  if (sbdCu && sbdCu !== r.sbd && b.kq[sbdCu]) { if (dangDoc.anhP) anhBo = b.kq[sbdCu].anh; vuaQuet = vuaQuet.filter(function (v) { return v.sbd !== sbdCu; }); delete b.kq[sbdCu]; } // thầy cô sửa SBD của phiếu đã lưu → chuyển sang SBD mới
   var cu = b.kq[r.sbd], anhP = dangDoc.anhP, idCu = cu && cu.anh;
   if (anhP) r.anh = "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   if (r.anh) luuR.anh = r.anh;
   b.kq[r.sbd] = luuR; luu();
   if (anhP) ghiAnh(b, r.sbd, r.anh, anhP, idCu); else if (idCu && idCu !== r.anh) anhXoa([idCu]);
+  if (anhBo) anhXoa([anhBo]);
   dangDoc.anhP = null; dangDoc.sbdCu = r.sbd; // bấm Lưu lần nữa trên cùng phiếu → sửa đúng phiếu này
   var c = cham(b, luuR);
   vuaQuet = vuaQuet.filter(function (v) { return v.sbd !== r.sbd; });
   vuaQuet.unshift({ sbd: r.sbd, diem: c.coKhoa ? c.tong : null, ngo: luuR.ngo.length });
   if (loat) return;
   am("dung"); if (!tuDong) phaoGiay();
-  bao((cu ? "🔁 Cập nhật" : "✅ Đã lưu") + " SBD " + r.sbd + (c.coKhoa ? " · " + so(c.tong) + " điểm" : " (chờ đáp án)"), "xanh");
+  bao((cu ? "🔁 Cập nhật" : "✅ Đã lưu") + " SBD " + r.sbd + (c.coKhoa ? " · " + so(c.tong) + " điểm" : " (chờ đáp án)") + (tuDong && luuR.ngo.length ? " · 🟠 xem lại sau" : ""), "xanh");
   $("ketQuaDoc").classList.add("nhay"); setTimeout(function () { $("ketQuaDoc").classList.remove("nhay"); }, 700);
   ve(); veVuaQuet();
   if (!tuDong) dongDoc();
@@ -1731,8 +1786,9 @@ function luuNhanhConLai() {
 }
 
 /* camera quét liên tục: gửi khung hình cho luồng nền, đọc xong khung này lấy ngay khung mới nhất.
-   Nhận phiếu khi HAI khung liên tiếp đọc ra GIỐNG HỆT nhau (thay cho việc bắt giữ yên rồi mới đọc một lần) */
-var luong = null, luotCam = 0, choCv = null, Q = {};
+   Nhận phiếu khi HAI khung liên tiếp đọc ra GIỐNG HỆT nhau (thay cho việc bắt giữ yên rồi mới đọc một lần).
+   Mặc định lưu ngay kèm ảnh rồi quét tiếp (luuTuCam); bỏ chọn «Tự lưu» hoặc quét phiếu đáp án thì mới dừng chờ bấm Lưu */
+var luong = null, luotCam = 0, choCv = null, Q = {}, luotLuu = {};
 function batCam() {
   navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1440 }, frameRate: { ideal: 30 } }, audio: false })
     .then(function (s) {
@@ -1740,11 +1796,15 @@ function batCam() {
       luong = s; var v = $("vid"); v.srcObject = s; v.play();
       try { s.getVideoTracks()[0].applyConstraints({ advanced: [{ focusMode: "continuous" }] }).catch(function () { }); } catch (e) { }
       $("vungCam").classList.remove("an"); $("nutCam").classList.add("an");
-      Q = {}; choCv = null; vongCam(++luotCam);
+      Q = {}; choCv = null; luotLuu = {}; vongCam(++luotCam);
     }).catch(function (e) { bao("Không bật được camera: " + (e && e.name === "NotAllowedError" ? "chưa được cho phép" : (e && e.message || e)) + ". Dùng nút Chụp một phiếu.", "do"); });
 }
 function tatCam() {
   luotCam++;
+  if (luong) { // hết lượt quét → báo tổng kết
+    var bT = bai(), dsT = Object.keys(luotLuu).filter(function (k) { return bT && bT.kq[k]; }), nT = dsT.filter(function (k) { return bT.kq[k].ngo.length; }).length;
+    if (dsT.length) bao("🎉 Lượt này đã lưu " + dsT.length + " phiếu" + (nT ? " · " + nT + " phiếu 🟠 cần xem lại ở 📊 Kết quả" : ", đều đọc rõ"), "xanh");
+  }
   if (luong) luong.getTracks().forEach(function (t) { t.stop(); }); luong = null;
   if ($("vungCam")) { $("vungCam").classList.add("an"); }
   if ($("nutCam") && manHien === "quet") veQuet();
@@ -1775,27 +1835,49 @@ function xemKhung(r, ep, luc) {
   Q.nghi = false;
   if (r.loi) {
     if (ep) { am("sai"); bao("📷 " + r.loi, "do"); }
-    Q.khoa = null; if (!Q.mat) Q.mat = luc; if (luc - Q.mat > 400) { Q.thay = 0; Q.roi = true; }
+    Q.khoa = null; if (!Q.mat) Q.mat = luc; if (luc - Q.mat > 400) { Q.thay = 0; Q.roi = true; Q.doi = null; } Q.truoc = null;
     $("loiCam").textContent = r.loi; return;
   }
   Q.mat = 0; if (!Q.thay) Q.thay = luc;
   var goc = r.goc.map(function (p) { return { x: p.x * r.k, y: p.y * r.k }; }), k = khoaBai(r), b = bai();
+  var tu = cheDo === "hs" && S.tuLuu;
   // phiếu vừa lưu vẫn nằm trong khung → chờ phiếu mới
-  if (Q.vua && !ep && k === Q.vua && (!Q.roi || luc - Q.lucVua < 6000)) { Q.nghi = true; Q.roi = false; Q.khoa = null; Q.thay = luc; veKhung(pg, goc, "#22c55e"); $("loiCam").textContent = "✅ Phiếu SBD " + r.sbd + " đã đọc xong — đưa phiếu tiếp theo"; return; }
+  if (Q.vua && !ep && k === Q.vua && (!Q.roi || luc - Q.lucVua < 6000)) { Q.nghi = true; Q.roi = false; Q.khoa = null; Q.truoc = Q.doi = null; Q.thay = luc; veKhung(pg, goc, "#22c55e"); $("loiCam").textContent = "✅ Phiếu SBD " + r.sbd + " đã đọc xong — đưa phiếu tiếp theo"; return; }
   var lech = Q.goc ? Math.max.apply(0, goc.map(function (p, i) { return Math.hypot(p.x - Q.goc[i].x, p.y - Q.goc[i].y); })) : 1e9;
   Q.goc = goc;
   if (k === Q.khoa && lech < cvLon.width * 0.03) Q.so++; else { Q.khoa = k; Q.so = 1; Q.tu = luc; }
   veKhung(pg, goc, Q.so > 1 ? "#22c55e" : "#f59e0b");
+  if (Q.truoc) { // ô nào đọc mỗi lúc một khác → nhớ lại để đánh dấu
+    Q.doi = Q.doi || {}; soSanhTo(Q.truoc, r).ds.forEach(function (x) { Q.doi[x] = 1; });
+    if (Q.truoc.sbd !== r.sbd) Q.doi.sbd = 1; if (Q.truoc.made !== r.made) Q.doi.made = 1;
+  }
+  Q.truoc = r;
   var trong = soCho(r, b), lau = luc - Q.tu, cho = r.ngo.length ? 700 : trong ? 800 : 0;
   // hai khung giống hệt nhau là nhận; phiếu có câu bỏ trống/ô cam thì nhìn lâu hơn (phòng tay che, hình chưa nét)
-  var nhan = ep || (Q.so >= 2 && lau >= cho), bi = !nhan && luc - Q.thay > 3000; // 3 giây vẫn đọc mỗi lúc một khác → để thầy cô xem
+  var nhan = ep || (Q.so >= 2 && lau >= cho), bi = !nhan && luc - Q.thay > 3000; // 3 giây vẫn đọc mỗi lúc một khác → lưu kèm dấu cam (hoặc để thầy cô xem)
+  // vẫn là tờ vừa lưu (chưa rời khung): chỉ lưu lại khi lần này đọc rõ hơn và thầy cô chưa sửa gì
+  var lai = tu && Q.to && !Q.roi && hopMa(Q.to.sbd, r.sbd) && hopMa(Q.to.made, r.made) && soSanhTo(Q.to, r).xung <= 2;
+  if (lai && !ep && !(nhan && doXau(r, b) < Q.to.xau && b.kq[Q.to.ten] && dauVet(b.kq[Q.to.ten]) === Q.to.vet)) {
+    Q.thay = luc; Q.truoc = Q.doi = null; Q.nghi = Q.so > 1; veKhung(pg, goc, "#22c55e"); $("loiCam").textContent = "✅ Phiếu SBD " + Q.to.ten + " đã đọc xong — đưa phiếu tiếp theo"; return;
+  }
   if (!nhan && !bi) { $("loiCam").textContent = cho && Q.so > 1 ? (trong ? "Có câu bỏ trống — giữ yên để máy nhìn kĩ…" : "Có ô chưa rõ — giữ yên để máy nhìn kĩ…") : "Thấy phiếu — đang đọc…"; return; }
   var c2 = document.createElement("canvas"); c2.width = cvLon.width; c2.height = cvLon.height; c2.getContext("2d").drawImage(cvLon, 0, 0);
+  if (tu) {
+    if (bi) Object.keys(Q.doi || {}).forEach(function (x) { if (r.ngo.indexOf(x) < 0) r.ngo.push(x); });
+    var to = { sbd: r.ngo.indexOf("sbd") < 0 ? r.sbd : "", made: r.made, p1: r.p1.slice(), p2: r.p2.map(function (x) { return x.slice(); }), p3: r.p3.slice(), ngo: r.ngo.slice(), xau: doXau(r, b) };
+    var kl = luuTuCam(r, c2, lai && b.kq[Q.to.ten] && dauVet(b.kq[Q.to.ten]) === Q.to.vet ? Q.to.ten : null);
+    if (lai && kl.sbd !== Q.to.ten) delete luotLuu[Q.to.ten];
+    luotLuu[kl.sbd] = 1; to.ten = kl.sbd; to.vet = dauVet(b.kq[kl.sbd]);
+    Q = { vua: k, lucVua: luc, thay: luc, to: to };
+    $("loiCam").textContent = "✅ " + Object.keys(luotLuu).length + " phiếu · " + (kl.moi ? "đã lưu" : "đã có") + " SBD " + kl.sbd + (b.kq[kl.sbd].ngo.length ? " 🟠" : "") + " — đưa phiếu tiếp theo";
+    return;
+  }
   var daLuu = xuLyKetQua(r, c2, !bi);
   Q = { vua: k, lucVua: luc, thay: 0 };
   if (!daLuu) choCv = c2; // chờ thầy cô lưu/bỏ phiếu đang xem
   $("loiCam").textContent = daLuu ? "✅ Đã lưu SBD " + r.sbd + " — đưa phiếu tiếp theo" : "🟠 Thầy cô xem phiếu này bên dưới rồi bấm Lưu";
 }
+function dauVet(r) { return khoaBai(r) + (r.ngo || []).length; } // đổi khi thầy cô sửa bài đã lưu
 function veKhung(pg, q, mau) {
   pg.strokeStyle = mau; pg.lineWidth = 7; pg.beginPath();
   q.forEach(function (p, i) { pg[i ? "lineTo" : "moveTo"](p.x, p.y); }); pg.closePath(); pg.stroke();
@@ -1992,7 +2074,6 @@ function khoiDong() {
   $("nutCam").onclick = batCam; $("nutTatCam").onclick = tatCam;
   $("nutDocKhung").onclick = function () { $("loiCam").textContent = "⏳ Đang đọc kĩ khung hình…"; Q.ep = true; };
   $("luuAnh").onchange = function () { S.luuAnh = $("luuAnh").checked; luu(); bao(S.luuAnh ? "Từ giờ mỗi phiếu chấm sẽ kèm ảnh (chỉ nằm trên máy này)" : "Đã tắt lưu ảnh — chỉ lưu điểm và bài làm"); };
-  $("luuNgo").onchange = function () { S.luuNgo = $("luuNgo").checked; luu(); };
   $("nutZip").onclick = taiAnhCaLop; $("xaDong").onclick = dongXemAnh;
   $("xaDap").onchange = function () { S.hienDap = $("xaDap").checked; luu(); if (dangXem) xemAnh(dangXem.sbd); };
   $("nutXoaAnh").onclick = function () {
@@ -2042,7 +2123,7 @@ function khoiDong() {
   };
   $("dSbd").oninput = function () { if (dangDoc) { dangDoc.r.sbd = this.value.trim(); dangDoc.r.sbdTho = null; } };
   $("dMade").oninput = function () { if (dangDoc) { dangDoc.r.made = this.value.trim(); dangDoc.r.madeTho = null; } };
-  $("nutBo").onclick = function () { Q.vua = null; if (dangDoc && dangDoc.cho) phien.bo++; dongDoc(); if (cheDo === "dapan") { cheDo = "hs"; veQuet(); } };
+  $("nutBo").onclick = function () { Q.vua = null; Q.to = null; if (dangDoc && dangDoc.cho) phien.bo++; dongDoc(); if (cheDo === "dapan") { cheDo = "hs"; veQuet(); } };
   $("nutXlsx").onclick = xuatXlsx; $("nutCsv").onclick = xuatCsv;
   $("nutSao").onclick = function () {
     var d = new Date(), t = d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
