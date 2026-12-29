@@ -201,7 +201,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--chinh);margin:8px 0}
   <div class="ten">CHẤM NHANH<small>Quét phiếu tô CV 1239 &amp; TNMaker · tự chấm · tự lưu điểm</small></div>
   <div class="bai-dang" id="baiDang"></div>
 </header>
-<div class="nhap"><span>✅ BẢN NHÁP — thầy/cô duyệt trước khi dùng · ảnh phiếu chỉ xử lý trên máy này · bản 29/12/2026 (v8) · hiện đúng/sai và điểm ngay trên camera</span></div>
+<div class="nhap"><span>✅ BẢN NHÁP — thầy/cô duyệt trước khi dùng · ảnh phiếu chỉ xử lý trên máy này · bản 29/12/2026 (v9) · bắt phiếu nhanh hơn · hiện đúng/sai và điểm ngay trên camera</span></div>
 
 <main>
 <div class="the" id="chuaChay" style="border:2px solid var(--ngo)">
@@ -312,6 +312,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--chinh);margin:8px 0}
       <h2>📷 Quét phiếu <span class="chip" id="cheDoQuet">Phiếu học sinh</span></h2>
       <div id="vungCam" class="an">
         <div class="khungcam" id="khungCam"><video id="vid" playsinline muted></video><canvas id="phuCam"></canvas><div class="diemcam an" id="diemCam" aria-live="off"></div><div class="loi" id="loiCam">Đưa phiếu vào khung, thấy đủ 4 ô vuông đen ở góc…</div></div>
+        <p class="goiy" id="tocDo" style="margin:6px 0 0;text-align:center"></p>
         <div class="hang" style="margin-top:10px"><button class="nut" id="nutDocKhung">📸 Đọc khung này</button><button class="nut phu an" id="nutDen">🔦 Bật đèn</button><button class="nut phu" id="nutTatCam">⏹️ Tắt camera</button><label class="hang goiy"><input type="checkbox" id="tuLuu"> Tự lưu mọi phiếu kèm ảnh, quét tiếp ngay — chỗ chưa rõ được đánh dấu 🟠, xem lại một lượt ở 📊 Kết quả (bỏ chọn: thầy cô xem và bấm Lưu từng phiếu)</label></div>
       </div>
       <div id="vungNut">
@@ -455,6 +456,11 @@ var DOCPHIEU = (function () {
   function thuNho(im, dai) {
     var k = Math.max(im.w, im.h) / dai;
     if (k <= 1) return { w: im.w, h: im.h, g: im.g, k: 1 };
+    if (k === 2) { // thu đúng một nửa: đường tắt cho camera
+      var w2 = im.w >> 1, h2 = im.h >> 1, r2 = new Uint8Array(w2 * h2), A = im.g, W2 = im.w;
+      for (var j2 = 0, o2 = 0; j2 < h2; j2++) for (var a2 = 2 * j2 * W2, e2 = a2 + 2 * w2; a2 < e2; a2 += 2) r2[o2++] = (A[a2] + A[a2 + 1] + A[a2 + W2] + A[a2 + W2 + 1]) >> 2;
+      return { w: w2, h: h2, g: r2, k: 2 };
+    }
     var w = Math.round(im.w / k), h = Math.round(im.h / k), g = new Uint8Array(w * h);
     var kk = Math.ceil(k), G = im.g, W = im.w, cot = new Int32Array(w), x, y;
     for (x = 0; x < w; x++) cot[x] = Math.floor(x * k);
@@ -473,7 +479,7 @@ var DOCPHIEU = (function () {
   /* ---- tìm các khối đen hình vuông (ứng viên ô định vị) ---- */
   function timVuong(im, goc) { // goc {w,h}: cỡ cả khung khi im chỉ là một miếng cắt
     var w = im.w, h = im.h, g = im.g, n = w * h;
-    var I = new Float64Array((w + 1) * (h + 1));
+    var I = new Int32Array((w + 1) * (h + 1));
     for (var y = 0; y < h; y++) {
       var s = 0;
       for (var x = 0; x < w; x++) { s += g[y * w + x]; I[(y + 1) * (w + 1) + x + 1] = I[y * (w + 1) + x + 1] + s; }
@@ -482,9 +488,10 @@ var DOCPHIEU = (function () {
     for (y = 0; y < h; y++) {
       var ya = Math.max(0, y - R), yb = Math.min(h, y + R + 1);
       for (x = 0; x < w; x++) {
+        var gx = g[y * w + x]; if (gx >= 170) continue; // giấy trắng: khỏi tính
         var xa = Math.max(0, x - R), xb = Math.min(w, x + R + 1);
         var m = (I[yb * (w + 1) + xb] - I[ya * (w + 1) + xb] - I[yb * (w + 1) + xa] + I[ya * (w + 1) + xa]) / ((yb - ya) * (xb - xa));
-        if (g[y * w + x] < m * 0.72 && g[y * w + x] < 170) den[y * w + x] = 1;
+        if (gx < m * 0.72) den[y * w + x] = 1;
       }
     }
     var nhan = new Int32Array(n), ngan = new Int32Array(n), pix = new Int32Array(n), kq = [];
@@ -855,6 +862,51 @@ var DOCPHIEU = (function () {
     return moi;
   }
 
+  /* độ nét của chữ và viền ô trên mặt phiếu: đo cùng những điểm đó trên giấy nên so được giữa hai khung của MỘT tờ */
+  function doNet(im, H, K) {
+    var s = 0, n = 0, e = 1 / 500, f = e / K.tile;
+    for (var a = 0; a < 90; a++) for (var b = 0; b < 120; b++) {
+      var u = 0.03 + a * 0.94 / 89, v = 0.03 + b * 0.94 / 119, p = H(u, v), q = H(u + e, v), t = H(u, v + f);
+      var g = lay(im, p[0], p[1]) * 2 - lay(im, q[0], q[1]) - lay(im, 2 * p[0] - q[0], 2 * p[1] - q[1]), h = lay(im, p[0], p[1]) * 2 - lay(im, t[0], t[1]) - lay(im, 2 * p[0] - t[0], 2 * p[1] - t[1]);
+      s += g * g + h * h; n++;
+    }
+    return Math.sqrt(s / n);
+  }
+  /* ===== NHẬN PHIẾU BẰNG VẾT TÔ (hình mất nét, rung) =====
+     Viền ô trống mất hẳn khi máy đang lấy nét, vết tô thì vẫn rõ. Đặt khuôn đúng thì hầu như mỗi câu Phần I có ĐÚNG MỘT vết đậm nằm giữa ô;
+     đặt sai mẫu/sai chiều thì vết rơi lung tung. {tl: tỉ lệ câu đẹp, dep: số câu + cột đẹp, vet: các ô có vết} */
+  function vetTo(im, H, K) {
+    var h = H.h, W = im.w, HH = im.h, g = im.g, vet = [], so = [0, 0, 0, 0];
+    var lay1 = function (a, b) { var z = h[6] * a + h[7] * b + 1, x = ((h[0] * a + h[1] * b + h[2]) / z) | 0, y = ((h[3] * a + h[4] * b + h[5]) / z) | 0; return x < 0 || y < 0 || x >= W || y >= HH ? 0 : g[y * W + x]; };
+    var dam = function (c, r) { // lõi ô tối hơn vành quanh nó bao nhiêu phần
+      var q = 0.4 * r, l = (lay1(c[0], c[1]) + lay1(c[0] + q, c[1]) + lay1(c[0] - q, c[1]) + lay1(c[0], c[1] + q / K.tile) + lay1(c[0], c[1] - q / K.tile)) / 5, n = 0;
+      for (var t = 0; t < 8; t++) n += lay1(c[0] + 1.75 * r * COS8[t], c[1] + 1.75 * r * SIN8[t] / K.tile); n /= 8; return n > 20 ? (n - l) / n : 0;
+    };
+    var hang = function (o, r, k) { var a = -1, b = -1, t = null; o.forEach(function (c) { var d = dam(c, r); if (d > a) { b = a; a = d; t = c; } else if (d > b) b = d; }); so[k + 1]++; if (a > 0.1 && b < 0.45 * a) { so[k]++; vet.push(t); } };
+    K.p1.forEach(function (o) { hang(o, K.r, 0); });
+    if (so[0] < so[1] * 0.6) return { tl: so[0] / so[1], dep: so[0], vet: vet };
+    K.sbd.concat(K.made).forEach(function (o) { hang(o, K.rs, 2); }); K.p2.forEach(function (c) { c.forEach(function (o) { hang(o, K.r, 2); }); });
+    return { tl: so[0] / so[1], dep: so[0] + so[2], vet: vet };
+  }
+  /* từ vết tô suy độ lệch từng khối; null nếu vết không nằm gọn giữa ô */
+  function bamVet(im, H, K, v) {
+    var h = H.h, kh = cacKhoi(K), theo = kh.map(function () { return []; }), thuoc = new Map(), xa = [];
+    kh.forEach(function (b) { b.o.forEach(function (c) { thuoc.set(c, b); }); });
+    v.vet.forEach(function (c) {
+      var b = thuoc.get(c); if (!b) return; var r = b.r, n = 0, sx = 0, sy = 0, ds = [], nen = 0;
+      for (var y = -6; y <= 6; y++) for (var x = -6; x <= 6; x++) { if (x * x + y * y > 40) continue; var p = H(c[0] + x * 0.24 * r, c[1] + y * 0.24 * r / K.tile), a = lay(im, p[0], p[1]); ds.push([x * 0.24, y * 0.24, a]); if (a > nen) nen = a; }
+      var toi = Math.min.apply(0, ds.map(function (q) { return q[2]; })), ng = (nen + toi) / 2;
+      ds.forEach(function (q) { if (q[2] < ng) { var w = ng - q[2]; n += w; sx += w * q[0]; sy += w * q[1]; } });
+      if (n) { theo[b.i].push([sx / n, sy / n]); xa.push(Math.hypot(sx / n, sy / n)); }
+    });
+    xa.sort(function (a, b) { return a - b; }); if (xa.length < 12 || xa[xa.length >> 1] > 0.55 || xa[Math.floor(xa.length * 0.9)] > 0.95) return null;
+    var giua = function (a) { a.sort(function (x, y) { return x - y; }); return a.length & 1 ? a[a.length >> 1] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2; };
+    var biet = [[0, 0], [1, 0], [1, K.tile], [0, K.tile]].map(function (c) { return { X: c[0], Y: c[1], dx: 0, dy: 0, w: 1 }; });
+    kh.forEach(function (b) { var t = theo[b.i]; if (t.length) biet.push({ X: b.X, Y: b.Y, dx: giua(t.map(function (q) { return q[0]; })) * b.r, dy: giua(t.map(function (q) { return q[1]; })) * b.r, w: Math.min(1, t.length / 3) }); });
+    var k = kh.map(function (b) { var l = doanLech(biet, b.X, b.Y); return { X: b.X, Y: b.Y, dx: l[0], dy: l[1], sc: NGUONG, giua: 1, co: 1, hong: false, w: 1, v: b.o.map(function () { return 1; }) }; });
+    return { k: k, sc: NGUONG, co: 1, tv: 1, tong: 0, hong: 0, truot: 0, phang: true, mo: true };
+  }
+
   /* ngưỡng = giữa khe đầu tiên phía trên đám ô trống (ô trống luôn chiếm đa số) */
   function nguongKhe(ds) {
     var s = ds.slice().sort(function (a, b) { return a - b; });
@@ -905,10 +957,10 @@ var DOCPHIEU = (function () {
 
   /* đọc một phiếu. im: ảnh xám độ phân giải đầy đủ. mau: "bgd" | "qm" | "auto". nho: nhớ giữa các khung hình camera (nho.theo) */
   var NGUONG = 7; // độ rõ viền trung bình tối thiểu sau khi bám giấy
-  function timPhieu(im, KHUON, mau, nhanh, min) {
-    var nho = thuNho(im, 1200), vs = timVuong(nho), kk = nho.k, dsMau = mau && mau !== "auto" ? [mau] : Object.keys(KHUON);
+  function timPhieu(im, KHUON, mau, nhanh, layMin, tinh) { // tinh: dò góc trên ảnh to hơn
+    var nho = thuNho(im, nhanh ? (tinh ? 900 : Math.max(im.w, im.h) / 2) : 1200), vs = timVuong(nho), kk = nho.k, dsMau = mau && mau !== "auto" ? [mau] : Object.keys(KHUON);
     if (vs.length < 3) return { loi: "Chưa thấy các ô vuông đen ở góc phiếu — đưa trọn tờ phiếu vào khung", vuong: vs.length };
-    var tot = null, phangMo = null;
+    var min = layMin(), tot = null, phangMo = null;
     function thu(bo, ba) {
       var ung = [];
       bo.forEach(function (q) {
@@ -942,6 +994,10 @@ var DOCPHIEU = (function () {
     if (!tot && xep.length) {                                                   // giấy cong: chấm có dịch khối
       ung = thu(xep.slice(0, nhanh ? 6 : 14), true); ung.forEach(function (u) { u.so = diemRai(min, u.H, KHUON[u.mau], -1); }); chot(ung, 4);
     }
+    if (!tot && !phangMo && xep.length) {                                         // viền ô mờ hết: nhận bằng vết tô
+      var nhat = null, nhi = 0; thu(xep.slice(0, 6), true).forEach(function (u) { u.vt = vetTo(im, u.H, KHUON[u.mau]); if (u.vt.tl < 0.75) return; if (!nhat || u.vt.dep > nhat.vt.dep) nhat = u; });
+      if (nhat) { nhat.bam = bamVet(im, nhat.H, KHUON[nhat.mau], nhat.vt); if (nhat.bam) return nhat; }
+    }
     if (!tot) {                                                                  // chỉ thấy 3 góc
       ung = thu(boBaGoc(vs), true); ung.forEach(function (u) { u.so = diemRai(min, u.H, KHUON[u.mau], u.thieu); });
       ung = ung.filter(function (u) { return u.so >= NGUONG; }); if (ung.length) chot(ung, 3);
@@ -949,20 +1005,26 @@ var DOCPHIEU = (function () {
     if (!tot && phangMo) { // hình nhoè (mất nét, rung) nên không bám được từng khối, nhưng đủ 4 góc thật và cả tờ khớp khuôn phẳng → đọc theo mặt phẳng
       var rP = KHUON[phangMo.mau].r, ro = phangMo.bam.k.filter(function (q) { return !q.hong; }), lech = ro.map(function (q) { return Math.hypot(q.dx, q.dy) / rP; }).sort(function (a, b) { return a - b; });
       if (ro.length >= phangMo.bam.k.length * 0.3 && lech[lech.length >> 1] < 0.5 && lech[Math.floor(lech.length * 0.85)] < 0.9 && diemMau(im, phangMo.H, KHUON[phangMo.mau]) >= 13) {
-        phangMo.bam.k.forEach(function (q) { q.dx = q.dy = 0; q.hong = q.sai = false; q.v = q.v.map(function () { return q.giua; }); }); phangMo.bam.hong = phangMo.bam.truot = 0; tot = phangMo;
+        phangMo.bam.k.forEach(function (q) { q.dx = q.dy = 0; q.hong = q.sai = false; q.v = q.v.map(function () { return q.giua; }); }); phangMo.bam.hong = phangMo.bam.truot = 0; phangMo.bam.phang = true; tot = phangMo;
       }
     }
     return tot || { loi: xep.length ? "Thấy ô vuông góc nhưng chưa rõ ô tô: giữ máy thẳng phía trên phiếu, tránh bóng tay" : "Mới thấy " + Math.min(3, vs.length) + " ô góc — lùi máy ra một chút cho thấy trọn phiếu", vuong: vs.length };
   }
   function doc(imGoc, KHUON, mau, nhanh, nho) {
-    var im = imGoc.w * imGoc.h > 3.2e6 ? thuNho(imGoc, 2200) : { w: imGoc.w, h: imGoc.h, g: imGoc.g, k: 1 }, tot = null, g = nho && nho.theo, min = chongNhieu(im);
+    var im = imGoc.w * imGoc.h > 3.2e6 ? thuNho(imGoc, 2200) : { w: imGoc.w, h: imGoc.h, g: imGoc.g, k: 1 }, tot = null, g = nho && nho.theo, minD = null, layMin = function () { return minD || (minD = chongNhieu(im)); };
     if (g && g.w === im.w && g.h === im.h && (!mau || mau === "auto" || mau === g.mau)) {
       var q4 = theoDoi(im, g);
-      if (q4) { var H0 = phepChieu(q4), b0 = bamGiay(min, H0, KHUON[g.mau], q4.map(function (p) { return !p.doan; }), g.lai ? null : g.bam.k)/* khung trước còn chỗ chưa rõ → bám lại từ đầu, không kế thừa chỗ lệch */; if (b0.sc >= Math.max(NGUONG, g.bam.sc * 0.75) && b0.co >= 0.82 && !b0.truot && b0.hong <= g.bam.hong + 1) tot = { H: H0, mau: g.mau, goc: q4, bam: b0 }; }
+      if (q4 && g.bam.phang) { var Hp = phepChieu(q4); if (!q4.some(function (p) { return p.doan; }) && (g.bam.mo ? vetTo(im, Hp, KHUON[g.mau]).tl >= 0.75 && !(++nho.lanMo % 3 === 0) : diemMau(im, Hp, KHUON[g.mau]) >= 13)) tot = { H: Hp, mau: g.mau, goc: q4, bam: g.bam }; } // tờ nhoè đang đọc theo mặt phẳng: bám tiếp như vậy
+      else if (q4) { var H0 = phepChieu(q4), b0 = bamGiay(layMin(), H0, KHUON[g.mau], q4.map(function (p) { return !p.doan; }), g.lai ? null : g.bam.k)/* khung trước còn chỗ chưa rõ → bám lại từ đầu, không kế thừa chỗ lệch */; if (b0.sc >= Math.max(NGUONG, g.bam.sc * 0.75) && b0.co >= 0.82 && !b0.truot && b0.hong <= g.bam.hong + 1) tot = { H: H0, mau: g.mau, goc: q4, bam: b0 }; }
     }
     var theo = !!tot;
-    if (!tot) tot = timPhieu(im, KHUON, mau, nhanh, min);
+    if (!tot) {
+      // camera: dò góc trên ảnh thu một nửa cho nhanh; khung nào hụt thì khung sau dò trên ảnh to hơn
+      var tinh = !nho || nho.hut % 2 === 1; tot = timPhieu(im, KHUON, mau, nhanh, layMin, tinh);
+      if (nho) nho.hut = tot.loi ? (nho.hut || 0) + 1 : 0;
+    }
     if (nho) nho.theo = tot.loi ? null : { w: im.w, h: im.h, goc: tot.goc, mau: tot.mau, bam: tot.bam };
+    if (nho && !tot.loi && !tot.bam.mo) nho.lanMo = 0; if (nho && !nho.lanMo) nho.lanMo = 0; // hình mờ: cứ 3 khung dò lại một lần xem đã nét chưa
     if (tot.loi) return tot;
     var K = KHUON[tot.mau], H2 = tot.H, ru = K.r, rs = K.rs, kh = cacKhoi(K), lechO = hamLech(tot.bam, K);
     if (!K.thuoc) { K.thuoc = new Map(); K.viTri = new Map(); kh.forEach(function (b) { b.o.forEach(function (c, j) { K.thuoc.set(c, b.i); K.viTri.set(c, j); }); }); } // ô → khối
@@ -1024,12 +1086,12 @@ var DOCPHIEU = (function () {
     };
     var sbd = dsCot(SBD, TS, "sbd"), made = dsCot(MD, TS, "made");
     var p1 = P1.map(function (cau, i) {
-      var k = chonNhom(cau, T, ["A", "B", "C", "D"]); if (k.gt === "" && khuat(K.p1[i])) k.ngo = true; ghiVe(cau, k, "p1-" + i);
+      var k = chonNhom(cau, T, ["A", "B", "C", "D"]); if (k.gt === "" && (tot.bam.mo || khuat(K.p1[i]))) k.ngo = true; ghiVe(cau, k, "p1-" + i);
       if (k.ngo) ngo.push("p1-" + i); return k.gt;
     });
     var p2 = P2.map(function (cau, i) {
       return cau.map(function (y, j) {
-        var k = chonNhom(y, T, ["Đ", "S"]); if (k.gt === "" && khuat(K.p2[i][j])) k.ngo = true; ghiVe(y, k, "p2-" + i + "-" + j);
+        var k = chonNhom(y, T, ["Đ", "S"]); if (k.gt === "" && (tot.bam.mo || khuat(K.p2[i][j]))) k.ngo = true; ghiVe(y, k, "p2-" + i + "-" + j);
         if (k.ngo) ngo.push("p2-" + i + "-" + j); return k.gt;
       });
     });
@@ -1054,7 +1116,7 @@ var DOCPHIEU = (function () {
       if (theo && g.bl && (g.bl[0] !== bl[0] || bl.filter(function (x, i) { return x !== g.bl[i]; }).length > 2)) { nho.theo = null; return doc(imGoc, KHUON, mau, nhanh, nho); }
       nho.theo.lai = ngo.length > 0; nho.theo.bl = bl;
     }
-    return { theo: theo, che: Object.keys(hong).length, luoi: luoi, dS: SBD.concat(MD).map(function (c) { return c.map(function (x) { return +x.d.toFixed(3); }); }), dP: P1.map(function (c) { return c.map(function (x) { return +x.d.toFixed(3); }); }), mau: tot.mau, sbdTho: tho.sbd, madeTho: tho.made, p3Tho: p3Tho, sbd: sbd, made: made, p1: p1, p2: p2, p3: p3, ngo: ngo, ve: ve, T: T, TS: TS,
+    return { mo: !!tot.bam.mo, net: doNet(im, tot.H, K), theo: theo, che: Object.keys(hong).length, luoi: luoi, dS: SBD.concat(MD).map(function (c) { return c.map(function (x) { return +x.d.toFixed(3); }); }), dP: P1.map(function (c) { return c.map(function (x) { return +x.d.toFixed(3); }); }), mau: tot.mau, sbdTho: tho.sbd, madeTho: tho.made, p3Tho: p3Tho, sbd: sbd, made: made, p1: p1, p2: p2, p3: p3, ngo: ngo, ve: ve, T: T, TS: TS,
              goc: tot.goc.map(function (p) { return { x: p.x, y: p.y }; }), khop: Math.round(tot.bam.sc), w: im.w, h: im.h, k: im.k };
   }
 
@@ -1075,12 +1137,16 @@ var DOCPHIEU = (function () {
     }
     for (var y = 0; y < k.h; y++) {
       var v0 = (y + 0.5 - k.y0) / k.cv, v = v0, ty = y / k.h * GY, iy = ty | 0, hy = ty - iy;
-      for (var x = 0; x < k.w; x++, o += 4) {
+      var X = 0, Y = 0, bX = 0, bY = 0, xD, yD, viTri = function (x) {
         var u = (x + 0.5 - k.x0) / k.cu;
-        if (LX) { var tx = x / k.w * GX, ix = tx | 0, hx = tx - ix, e = iy * (GX + 1) + ix, w0 = (1 - hx) * (1 - hy), w1 = hx * (1 - hy), w2 = (1 - hx) * hy, w3 = hx * hy;
+        if (LX) { var tx = Math.min(x / k.w, 0.9999) * GX, ix = tx | 0, hx = tx - ix, e = iy * (GX + 1) + ix, w0 = (1 - hx) * (1 - hy), w1 = hx * (1 - hy), w2 = (1 - hx) * hy, w3 = hx * hy;
           u += LX[e] * w0 + LX[e + 1] * w1 + LX[e + GX + 1] * w2 + LX[e + GX + 2] * w3; v = v0 + LY[e] * w0 + LY[e + 1] * w1 + LY[e + GX + 1] * w2 + LY[e + GX + 2] * w3; }
         var z = H[6] * u + H[7] * v + 1;
-        var X = (H[0] * u + H[1] * v + H[2]) / z - 0.5, Y = (H[3] * u + H[4] * v + H[5]) / z - 0.5, xi = Math.floor(X), yi = Math.floor(Y);
+        xD = (H[0] * u + H[1] * v + H[2]) / z - 0.5; yD = (H[3] * u + H[4] * v + H[5]) / z - 0.5;
+      };
+      for (var x = 0; x < k.w; x++, o += 4) {
+        if (x & 7) { X += bX; Y += bY; } else { if (!x) viTri(0); X = xD; Y = yD; viTri(x + 8); bX = (xD - X) / 8; bY = (yD - Y) / 8; }
+        var xi = Math.floor(X), yi = Math.floor(Y);
         ra[o + 3] = 255;
         if (xi < 0 || yi < 0 || xi >= w - 1 || yi >= h - 1) { ra[o] = ra[o + 1] = ra[o + 2] = 255; continue; }
         var fx = X - xi, fy = Y - yi, p = (yi * w + xi) * 4, q = p + w * 4, a = (1 - fx) * (1 - fy), b = fx * (1 - fy), c = (1 - fx) * fy, d = fx * fy;
@@ -1100,12 +1166,25 @@ var DOCPHIEU = (function () {
 
   /* một việc cho máy đọc (chạy trong luồng nền, hoặc ngay tại trang nếu máy không có luồng nền).
      nho.cuoi giữ khung hình vừa đọc để nắn phẳng, lưu ảnh khi phiếu được nhận */
+  /* làm nóng: lúc mở camera cho máy đọc thử một tờ phiếu tự vẽ, để tờ thật đầu tiên không phải chờ trình duyệt dịch mã */
+  function lamNong(KHUON) {
+    var het = Date.now() + 900, ds = Object.keys(KHUON);
+    for (var i = 0; i < 6 && Date.now() < het; i++) {
+      var K = KHUON[ds[i % ds.length]], w = 900, h = 1200, g = new Uint8Array(w * h).fill(200), cu = Math.min(760, 1060 / K.tile), x0 = 60, y0 = 60;
+      var vong = function (c, r, dac) { var X = x0 + c[0] * cu, Y = y0 + c[1] * cu * K.tile, R = r * cu; for (var y = Math.floor(Y - R - 1); y <= Y + R + 1; y++) for (var x = Math.floor(X - R - 1); x <= X + R + 1; x++) { var d = Math.hypot(x - X, y - Y); if (dac ? d < R : Math.abs(d - R) < 0.9) g[y * w + x] = dac ? 60 : 130; } };
+      [[0, 0], [1, 0], [1, 1], [0, 1]].forEach(function (c) { var X = Math.round(x0 + c[0] * cu), Y = Math.round(y0 + c[1] * cu * K.tile); for (var y = Y - 9; y < Y + 9; y++) g.fill(20, y * w + X - 9, y * w + X + 9); });
+      cacKhoi(K).forEach(function (b) { b.o.forEach(function (c, j) { vong(c, K.r, false); if (j % 5 === 0) vong(c, K.r * 0.8, true); }); });
+      var n = {}, im = { w: w, h: h, g: g }; doc(im, KHUON, "auto", true, n); doc(im, KHUON, "auto", true, n);
+    }
+  }
   function lamViec(m, KHUON, nho) {
+    if (m.lenh === "nong") { if (!nho.nong) { nho.nong = 1; lamNong(KHUON); } return {}; }
     if (m.lenh === "doc") {
       var px = new Uint8ClampedArray(m.d);
       nho.cuoi = { so: m.so, d: px, w: m.w, h: m.h };
       var r = doc(xamTuRGBA(px, m.w, m.h), KHUON, m.mau, m.nhanh, m.nhanh ? nho : null); r.khung = m.so; return r;
     }
+    if (m.d) return phang(new Uint8ClampedArray(m.d), m.w, m.h, m.goc.map(function (p) { return { x: p.x * m.k, y: p.y * m.k }; }), KHUON[m.mau], m.rong, m.luoi); // camera: khung nét gửi kèm
     var c = nho.cuoi;
     if (!c || c.so !== m.khung) return null;
     return phang(c.d, c.w, c.h, m.goc.map(function (p) { return { x: p.x * m.k, y: p.y * m.k }; }), KHUON[m.mau], m.rong, m.luoi);
@@ -1532,24 +1611,25 @@ function anhTuTep(tep) {
   });
 }
 /* luồng nền (Web Worker): đọc phiếu không làm đứng hình camera. Máy không cho chạy → tự đọc ngay tại trang */
-var THO = null, viecTho = {}, soViec = 0, nhoTaiCho = {};
-function dungTho() {
+var THO = null, THO_ANH = null, viecTho = {}, soViec = 0, nhoTaiCho = {}; // THO_ANH: luồng riêng nắn ảnh để lưu, khỏi chặn việc đọc tờ kế tiếp
+function dungTho(choAnh) {
   try {
     var ma = $("maDocPhieu").textContent + "\nvar KHUON = " + JSON.stringify(KHUON) + ", nho = {};\n" +
       'onmessage = function (e) { var r = null, loi = null; try { r = DOCPHIEU.lamViec(e.data, KHUON, nho); } catch (x) { loi = String(x && x.message || x); } postMessage({ so: e.data.so, r: r, loi: loi }, r && r.d ? [r.d.buffer] : []); };\npostMessage({ san: 1 });';
     var t = new Worker(URL.createObjectURL(new Blob([ma], { type: "text/javascript" })));
     t.onmessage = function (e) {
-      if (e.data.san) { THO = t; return; }
+      if (e.data.san) { if (choAnh) THO_ANH = t; else THO = t; return; }
       var v = viecTho[e.data.so]; delete viecTho[e.data.so];
       if (v) { if (e.data.loi) v.loi(new Error(e.data.loi)); else v.ok(e.data.r); }
     };
-    t.onerror = function () { THO = null; var ds = viecTho; viecTho = {}; Object.keys(ds).forEach(function (k) { ds[k].loi(new Error("Luồng đọc phiếu dừng")); }); };
-  } catch (e) { THO = null; }
+    t.onerror = function () { THO_ANH = null; if (choAnh !== true) THO = null; var ds = viecTho; viecTho = {}; Object.keys(ds).forEach(function (k) { ds[k].loi(new Error("Luồng đọc phiếu dừng")); }); };
+  } catch (e) { if (!choAnh) THO = null; }
 }
 function giaoViec(m, chuyen) {
   m.so = ++soViec;
   return new Promise(function (ok, loi) {
-    if (THO) { viecTho[m.so] = { ok: ok, loi: loi }; THO.postMessage(m, chuyen || []); }
+    var tho = m.lenh === "phang" && m.d && THO_ANH || THO;
+    if (tho) { viecTho[m.so] = { ok: ok, loi: loi }; tho.postMessage(m, chuyen || []); }
     else setTimeout(function () { try { ok(DOCPHIEU.lamViec(m, KHUON, nhoTaiCho)); } catch (e) { loi(e); } }, 0);
   });
 }
@@ -1605,7 +1685,9 @@ function thanhJpeg(cv, cl) { return new Promise(function (ok, loi) { cv.toBlob(f
 /* gọi NGAY sau khi đọc xong: máy đọc còn giữ đúng khung hình đó */
 function layAnhPhang(r) {
   if (!S.luuAnh || THU || cheDo !== "hs") return null;
-  var p = giaoViec({ lenh: "phang", khung: r.khung, goc: r.goc, luoi: r.luoi, k: r.k, mau: r.mau, rong: 1100 }).then(function (x) {
+  var viec = { lenh: "phang", khung: r.khung, goc: r.goc, luoi: r.luoi, k: r.k, mau: r.mau, rong: 1100 }, kem = [];
+  if (r.khungNet) { viec.w = r.khungNet.width; viec.h = r.khungNet.height; viec.k = r.khungNet.width / r.w; viec.d = r.khungNet.getContext("2d").getImageData(0, 0, viec.w, viec.h).data.buffer; kem = [viec.d]; r.khungNet = null; }
+  var p = giaoViec(viec, kem).then(function (x) {
     if (!x) throw new Error("khung hình đã đổi");
     var cv = document.createElement("canvas"); cv.width = x.w; cv.height = x.h;
     cv.getContext("2d").putImageData(new ImageData(x.d, x.w, x.h), 0, 0);
@@ -1614,8 +1696,17 @@ function layAnhPhang(r) {
   p.catch(function () { });
   return p;
 }
+/* lưu lúc máy còn đang lấy nét → điểm đúng nhưng ảnh nhoè: phiếu còn nằm đó thì thay bằng ảnh nét hơn, không bắt thầy cô chờ */
+var ghiXong = Promise.resolve();
+function thayAnhNet(r, luc) {
+  var t = Q.to, b = bai(), x = t && b.kq[t.ten]; if (!x || !x.anh || !r.khungNet || luc - t.luc > 4000 || t.lan >= 4 || r.net < t.net * 1.15) return;
+  t.lan++; t.net = r.net; var id = x.anh, p = layAnhPhang(r); if (!p) return;
+  ghiXong = ghiXong.then(function () { return p; }).then(function (bl) { return bl.arrayBuffer(); }).then(function (d) {
+    var y = b.kq[t.ten]; if (y && y.anh === id) return voiKho("readwrite", function (k) { return k.put({ id: id, bai: b.id, n: d.byteLength, luc: Date.now(), d: d }); });
+  }).catch(function () { }); // hụt thì vẫn còn ảnh cũ
+}
 function ghiAnh(b, sbd, id, anhP, idCu) {
-  anhP.then(function (blob) { return blob.arrayBuffer(); }).then(function (d) {
+  ghiXong = anhP.then(function (blob) { return blob.arrayBuffer(); }).then(function (d) {
     return voiKho("readwrite", function (k) { return k.put({ id: id, bai: b.id, n: d.byteLength, luc: Date.now(), d: d }); });
   }).then(function () {
     if (!Object.keys(b.kq).some(function (x) { return b.kq[x].anh === id; })) return anhXoa([id]); // phiếu đã bị xoá trong lúc ghi
@@ -2099,6 +2190,8 @@ function luuNhanhConLai() {
    Mặc định lưu ngay kèm ảnh rồi quét tiếp (luuTuCam); bỏ chọn «Tự lưu» hoặc quét phiếu đáp án thì mới dừng chờ bấm Lưu */
 var luong = null, luotCam = 0, choCv = null, Q = {}, luotLuu = {};
 function batCam(giu) {
+  if (THO) giaoViec({ lenh: "nong" }).catch(function () { }); // làm nóng máy đọc trong lúc camera đang mở
+  if (THO && !THO_ANH && S.luuAnh) dungTho(true);
   var luotMo = luotCam;
   navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1440 }, frameRate: { ideal: 30 } }, audio: false })
     .then(function (s) {
@@ -2133,7 +2226,8 @@ function tatCam() {
   if ($("vungCam")) { $("vungCam").classList.add("an"); }
   if ($("nutCam") && manHien === "quet") veQuet();
 }
-var cvLon = document.createElement("canvas"), cvChup = document.createElement("canvas"); // dùng lại đúng 2 vùng ảnh cho cả buổi quét
+/* cvLon: khung thu nhỏ để ĐỌC (điểm ảnh ít hơn 2,5 lần → điện thoại yếu vẫn nhanh, đọc đúng như khung lớn) · cvNet: khung đầy đủ, chỉ dùng khi LƯU ảnh */
+var DOC_CAM = 1200, cvNet = document.createElement("canvas"), cvLon = document.createElement("canvas"), cvGpu = document.createElement("canvas"), cvCpu = cvLon, cvChup = document.createElement("canvas"); // dùng lại đúng 2 vùng ảnh cho cả buổi quét
 function vongCam(luot) {
   if (luot !== luotCam || !luong) return;
   var tiep = function (ms) { setTimeout(function () { vongCam(luot); }, ms); };
@@ -2141,10 +2235,34 @@ function vongCam(luot) {
   var v = $("vid");
   if (!v.videoWidth || choCv || document.hidden) { tiep(100); return; }
   var t0 = Date.now(), ep = Q.ep; Q.ep = false; // ep: bấm «Đọc khung này»
-  if (cvLon.width !== v.videoWidth || cvLon.height !== v.videoHeight) { cvLon.width = v.videoWidth; cvLon.height = v.videoHeight; }
-  cvLon.getContext("2d", { willReadFrequently: true }).drawImage(v, 0, 0);
-  docCanvas(cvLon, !ep).then(function (r) { if (luot === luotCam) xemKhung(r, ep, t0); }).catch(function () { })
-    .then(function () { tiep(Math.max(20, (Q.nghi ? 150 : Q.thay ? 50 : 90) - (Date.now() - t0))); }); // nghỉ vừa đủ cho máy khỏi nóng
+  var vw = v.videoWidth, vh = v.videoHeight, tl = Math.min(1, (DO.to ? 1440 : DOC_CAM) / Math.max(vw, vh)), lw = Math.round(vw * tl), lh = Math.round(vh * tl);
+  var net = ep || (S.luuAnh && (!!Q.khoa || (Q.to && t0 - Q.to.luc < 4000))); // khung đầy đủ chỉ cần khi sắp lưu (khung trước đã đọc được) hoặc vừa lưu xong, còn chờ hình nét hơn
+  if (net) { if (cvNet.width !== vw || cvNet.height !== vh) { cvNet.width = vw; cvNet.height = vh; } cvNet.getContext("2d").drawImage(v, 0, 0); }
+  // hai cách lấy hình (thu nhỏ bằng chip đồ hoạ / bằng bộ xử lý): mỗi máy hợp một cách → thử mỗi cách 4 khung rồi giữ cách nhanh hơn
+  var g = DO.n < 8 ? DO.n % 2 : DO.gpu <= DO.cpu ? 1 : 0, t1 = performance.now(); cvLon = g ? cvGpu : cvCpu;
+  if (cvLon.width !== lw || cvLon.height !== lh) { cvLon.width = lw; cvLon.height = lh; }
+  cvLon.getContext("2d", { willReadFrequently: !g }).drawImage(net ? cvNet : v, 0, 0, lw, lh);
+  var viec = docCanvas(ep ? cvNet : cvLon, !ep), t2 = performance.now() - t1;
+  if (!ep) { if (DO.n > 1) DO[g ? "gpu" : "cpu"] = Math.min(DO[g ? "gpu" : "cpu"], t2); DO.n++; } // bỏ khung đầu mỗi cách (còn nguội)
+  viec.then(function (r) { if (Q.nghi) DO.tu = DO.hut = 0; if (!ep) DO.khung = DO.khung * 0.8 + (performance.now() - t1) * 0.2; ghiTocDo(r, t0); r.khungNet = net ? cvNet : null; if (luot === luotCam) xemKhung(r, ep, t0); }).catch(function () { })
+    .then(function () { tiep(Math.max(20, (Q.nghi ? 150 : Q.thay ? 40 : 70) - (Date.now() - t0))); }); // nghỉ vừa đủ cho máy khỏi nóng
+}
+/* tốc độ thật trên máy đang dùng, để biết chậm do máy hay do chưa nhìn rõ phiếu */
+var DO = { n: 0, gpu: 1e9, cpu: 1e9, khung: 100 };
+function ghiTocDo(r, luc) {
+  if (r.loi) { if (r.vuong >= 3) { if (!DO.tu) DO.tu = luc; DO.hut = (DO.hut || 0) + 1; DO.cuoi = luc; } else if (luc - (DO.cuoi || 0) > 1500) { DO.tu = 0; DO.hut = 0; } }
+  else { if (!DO.tu) DO.tu = luc; DO.cuoi = luc; }
+  // thấy ô góc mà đọc trượt 2 khung liền → chuyển qua lại giữa khung nhỏ (nhanh) và khung nét hơn; cỡ nào đọc được thì giữ tới khi hết tờ
+  if (!r.loi) { DO.truot = 0; if (r.ngo.length && !DO.to) DO.to = DO.ki = true; } // còn chỗ chưa rõ → khung sau nhìn ảnh nét hơn rồi mới chốt
+  else if (DO.ki) { DO.to = DO.ki = false; DO.truot = 0; }
+  else if (r.vuong >= 3) { DO.truot = (DO.truot || 0) + 1; if (DO.truot >= 2) { DO.truot = 0; DO.to = !DO.to; } }
+  else if (luc - (DO.cuoi || 0) > 1000) { DO.to = false; DO.truot = 0; }
+  if (DO.n % 10 === 0) veTocDo();
+}
+function veTocDo(luc) { // luc: vừa nhận xong một phiếu
+  if (luc && DO.tu) { DO.nhan = " · phiếu vừa rồi nhận trong " + so(Math.round((luc - DO.tu) / 100) / 10) + " giây" + (DO.hut ? ", " + DO.hut + " khung chưa đọc được" : ""); }
+  if (luc) { DO.tu = 0; DO.hut = 0; }
+  $("tocDo").textContent = "⏱ Máy này: " + Math.round(DO.khung) + " ms mỗi khung" + (DO.nhan || "");
 }
 function soCho(r, b) { // có câu trong đề bị bỏ trống không
   var c = b.cfg, i, j;
@@ -2162,11 +2280,12 @@ function xemKhung(r, ep, luc) {
     if (luc - Q.mat > 400) { Q.thay = 0; Q.roi = true; Q.doi = null; } Q.truoc = null;
     $("loiCam").textContent = r.loi; return;
   }
+  if (cheDo === "hs") { var cfN = bai().cfg; r.ngo = r.ngo.filter(function (x) { var n = x.split("-"); return !/^p\d$/.test(n[0]) || +n[1] < cfN["n" + n[0][1]]; }); } // câu ngoài đề thì không bận tâm
   Q.mat = 0; veLop(r); if (!Q.thay) Q.thay = luc;
-  var goc = r.goc.map(function (p) { return { x: p.x * r.k, y: p.y * r.k }; }), k = khoaBai(r), b = bai();
+  var goc = r.goc.map(function (p) { return { x: p.x * cvLon.width / r.w, y: p.y * cvLon.width / r.w }; }), k = khoaBai(r), b = bai();
   var tu = cheDo === "hs" && S.tuLuu;
   // phiếu vừa lưu vẫn nằm trong khung → chờ phiếu mới
-  if (Q.vua && !ep && k === Q.vua && (!Q.roi || luc - Q.lucVua < 6000)) { Q.nghi = true; Q.roi = false; Q.khoa = null; Q.truoc = Q.doi = null; Q.thay = luc; $("loiCam").textContent = "✅ Phiếu SBD " + r.sbd + " đã đọc xong — đưa phiếu tiếp theo"; return; }
+  if (Q.vua && !ep && k === Q.vua && (!Q.roi || luc - Q.lucVua < 6000)) { thayAnhNet(r, luc); Q.nghi = true; Q.roi = false; Q.khoa = null; Q.truoc = Q.doi = null; Q.thay = luc; $("loiCam").textContent = "✅ Phiếu SBD " + r.sbd + " đã đọc xong — đưa phiếu tiếp theo"; return; }
   var lech = Q.goc ? Math.max.apply(0, goc.map(function (p, i) { return Math.hypot(p.x - Q.goc[i].x, p.y - Q.goc[i].y); })) : 1e9;
   Q.goc = goc;
   // cầm tay luôn rung: chỉ cần NỘI DUNG hai lần đọc trùng nhau. Vài ô máy vốn đã báo chưa chắc mà nhấp nháy → vẫn tính là trùng, ô đó đánh dấu cam
@@ -2181,25 +2300,26 @@ function xemKhung(r, ep, luc) {
     if (Q.truoc.sbd !== r.sbd) Q.doi.sbd = 1; if (Q.truoc.made !== r.made) Q.doi.made = 1;
   }
   Q.truoc = r;
-  var trong = soCho(r, b), lau = luc - Q.tu, cho = r.ngo.length || trong ? 350 : 0;
+  var trong = soCho(r, b), lau = luc - Q.tu, cho = r.mo ? 600 : r.ngo.length || trong ? 250 : 0; // mo: máy còn đang lấy nét → hiện màu trước, đợi nét rồi mới lưu
   // hai khung giống hệt nhau là nhận; phiếu có câu bỏ trống/ô cam thì nhìn lâu hơn (phòng tay che, hình chưa nét)
   var nhan = ep || (Q.so >= 2 && lau >= cho), bi = !nhan && luc - Q.thay > 3000; // 3 giây vẫn đọc mỗi lúc một khác → lưu kèm dấu cam (hoặc để thầy cô xem)
   // vẫn là tờ vừa lưu (chưa rời khung): chỉ lưu lại khi lần này đọc rõ hơn và thầy cô chưa sửa gì
   var lai = tu && Q.to && !Q.roi && hopMa(Q.to.sbd, r.sbd) && hopMa(Q.to.made, r.made) && soSanhTo(Q.to, r).xung <= 2;
   if (lai && !ep && !(nhan && doXau(r, b) < Q.to.xau && b.kq[Q.to.ten] && dauVet(b.kq[Q.to.ten]) === Q.to.vet)) {
+    var gn = soSanhTo(Q.to, r); if (gn.xung === 0 && gn.ds.length <= 3) thayAnhNet(r, luc);
     Q.thay = luc; Q.truoc = Q.doi = null; Q.nghi = Q.so > 1; $("loiCam").textContent = "✅ Phiếu SBD " + Q.to.ten + " đã đọc xong — đưa phiếu tiếp theo"; return;
   }
-  if (!nhan && !bi) { $("loiCam").textContent = cho && Q.so > 1 ? (trong ? "Có câu bỏ trống — giữ yên để máy nhìn kĩ…" : "Có ô chưa rõ — giữ yên để máy nhìn kĩ…") : "Thấy phiếu — đang đọc…"; return; }
+  if (!nhan && !bi) { $("loiCam").textContent = r.mo ? "Bắt được phiếu — giữ yên chờ hình nét…" : cho && Q.so > 1 ? (trong ? "Có câu bỏ trống — giữ yên để máy nhìn kĩ…" : "Có ô chưa rõ — giữ yên để máy nhìn kĩ…") : "Thấy phiếu — đang đọc…"; return; }
   var c2 = cvChup, kC = Math.min(1, 1100 / cvLon.width), wC = Math.round(cvLon.width * kC), hC = Math.round(cvLon.height * kC);
   if (c2.width !== wC || c2.height !== hC) { c2.width = wC; c2.height = hC; }
   c2.getContext("2d").drawImage(cvLon, 0, 0, wC, hC);
   if (tu) {
     if (bi) Object.keys(Q.doi || {}).forEach(function (x) { if (r.ngo.indexOf(x) < 0) r.ngo.push(x); });
-    var to = { sbd: r.ngo.indexOf("sbd") < 0 ? r.sbd : "", made: r.made, p1: r.p1.slice(), p2: r.p2.map(function (x) { return x.slice(); }), p3: r.p3.slice(), ngo: r.ngo.slice(), xau: doXau(r, b) };
+    var to = { sbd: r.ngo.indexOf("sbd") < 0 ? r.sbd : "", made: r.made, p1: r.p1.slice(), p2: r.p2.map(function (x) { return x.slice(); }), p3: r.p3.slice(), ngo: r.ngo.slice(), xau: doXau(r, b), luc: luc, net: r.net, lan: 0 };
     var kl = luuTuCam(r, c2, lai && b.kq[Q.to.ten] && dauVet(b.kq[Q.to.ten]) === Q.to.vet ? Q.to.ten : null);
     if (lai && kl.sbd !== Q.to.ten) delete luotLuu[Q.to.ten];
     luotLuu[kl.sbd] = 1; to.ten = kl.sbd; to.vet = dauVet(b.kq[kl.sbd]);
-    Q = { vua: k, lucVua: luc, thay: luc, to: to };
+    Q = { vua: k, lucVua: luc, thay: luc, to: to }; veTocDo(Date.now());
     $("loiCam").textContent = "✅ " + Object.keys(luotLuu).length + " phiếu · " + (kl.moi ? "đã lưu" : "đã có") + " SBD " + kl.sbd + (b.kq[kl.sbd].ngo.length ? " 🟠" : "") + " — đưa phiếu tiếp theo";
     return;
   }
